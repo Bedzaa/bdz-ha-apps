@@ -1,6 +1,35 @@
 #!/command/with-contenv bashio
-# ==============================================================================
-# Home Assistant Community App: Network UPS Tools
-# Script to shutdown the host from UPS Shutdown Command
-# ==============================================================================
+
+if bashio::config.true 'ups_power_cycle_on_shutdown' &&
+   bashio::config.equals 'mode' 'netserver' &&
+   upsmon -K; then
+
+    UPS="myups@localhost"
+    OFF_DELAY=$(timeout 5 upsc "$UPS" ups.delay.shutdown 2>/dev/null)
+    ON_DELAY=$(timeout 5 upsc "$UPS" ups.delay.start 2>/dev/null)
+    STATUS=$(timeout 5 upsc "$UPS" ups.status 2>/dev/null)
+
+    if [[ "$OFF_DELAY" == "120" &&
+          "$ON_DELAY" == "180" &&
+          " $STATUS " == *" FSD "* &&
+          -r /run/nut/bdz-cycle-password ]]; then
+
+        PASSWORD=$(cat /run/nut/bdz-cycle-password)
+
+        bashio::log.warning "BDZ: Scheduling UPS output shutdown"
+
+        if timeout 15 upscmd -w -t 10 \
+            -u bdz_cycle -p "$PASSWORD" \
+            "$UPS" shutdown.return; then
+            bashio::log.info "BDZ: UPS command acknowledged"
+        else
+            bashio::log.error "BDZ: UPS command failed or timed out"
+        fi
+
+        unset PASSWORD
+    else
+        bashio::log.error "BDZ: Safety conditions not met"
+    fi
+fi
+
 bashio::host.shutdown

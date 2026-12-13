@@ -33,6 +33,23 @@ fi
 if bashio::config.equals 'mode' 'netserver' ;then
     bashio::log.info "Generating ${USERS_CONF}..."
 
+
+    # Internal BDZ shutdown account
+    if bashio::config.true 'ups_power_cycle_on_shutdown'; then
+        cyclepwd=$(shuf -ze -n32 {A..Z} {a..z} {0..9}|tr -d '\\0')
+        (
+            umask 077
+            printf '%s\\n' "${cyclepwd}" > /run/nut/bdz-cycle-password
+        )
+        {
+            echo
+            echo "[bdz_cycle]"
+            echo "  password = ${cyclepwd}"
+            echo "  instcmds = shutdown.return"
+        } >> "${USERS_CONF}"
+        unset cyclepwd
+    fi
+
     # Create Monitor User
     upsmonpwd=$(shuf -ze -n20  {A..Z} {a..z} {0..9}|tr -d '\0')
     {
